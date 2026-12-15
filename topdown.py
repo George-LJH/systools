@@ -1,0 +1,197 @@
+# pyrefly: ignore[missing-import]
+import pygame, asyncio
+# pyrefly: ignore[missing-import]
+from pyscript import when
+import random
+from typing import Any
+import math
+# pyrefly: ignore[missing-import]
+from js import document
+pygame.init()
+SCREENWIDTH, SCREENHEIGHT = 640, 360
+screen = pygame.display.set_mode((SCREENWIDTH, SCREENHEIGHT))
+
+pygame.display.set_caption("topdown shooter")
+clock = pygame.time.Clock()
+canvas = document.getElementsByTagName("canvas")
+@when('click', '#canvas')
+def lock_pointer(event):
+  if not event.target.ownerDocument.pointerLockElement:
+    event.target.requestPointerLock()
+
+def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
+    return {
+        "position": random.choice(spawn_list).copy(),
+        "speed": random.uniform(60, 200),
+        "phase": random.uniform(0, math.tau),
+        "lane": random.uniform(-50, 50),
+    }
+def font(size: int) -> pygame.font.Font:
+    return pygame.font.Font("JetBrainsMono.ttf", size)
+
+healthTitleFont = font(24)
+healthFont = font(10)
+scoreFont = font(24)
+
+spawnCoords: list[Any] = [
+    pygame.Vector2(-30, 80),
+    pygame.Vector2(-30, 230),
+    pygame.Vector2(-30, 380),
+
+    pygame.Vector2(670, 80),
+    pygame.Vector2(670, 230),
+    pygame.Vector2(670, 380),
+
+    pygame.Vector2(120, -30),
+    pygame.Vector2(320, -30),
+    pygame.Vector2(520, -30),
+
+    pygame.Vector2(120, 490),
+    pygame.Vector2(320, 490),
+    pygame.Vector2(520, 490),
+]
+
+
+
+playerSpeed = 220
+async def main(): 
+    enemyTimer = 1
+    player = pygame.Vector2(320, 180) 
+    bullets = []
+    enemyPos = [spawnEnemy(spawnCoords) for _ in range(5)]
+    running = True
+    gameTime = 0.0
+    score = 0
+    health = 20
+    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREENWIDTH), random.randint(0, SCREENHEIGHT)), 'type': random.choice(['health', 'ammo'])} for _ in range(5)]
+    ammo = 100
+    lootTimer = 10
+    paused = False
+    while running:
+        if not paused:
+            dt = min(clock.tick(60) / 1000, 0.05)
+            gameTime += dt
+            if enemyTimer> 0:
+                enemyTimer -= dt
+            if enemyTimer <= 0:
+                if len(enemyPos) < 30:
+                    enemyPos.append(spawnEnemy(spawnCoords))
+                enemyTimer = max(0.4, 1 - score * 0.01)
+            if lootTimer > 0:
+                lootTimer -= dt
+            if lootTimer <= 0:
+                if len(loot) < 20:
+                    loot.append({'position': pygame.Vector2(random.randint(0, SCREENWIDTH), random.randint(0, SCREENHEIGHT)), 'type': random.choice(['health', 'ammo'])})
+                lootTimer = 10
+            
+            
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and ammo > 0:
+                    direction = pygame.Vector2(pygame.mouse.get_pos()) - player
+                    if direction.length_squared() > 0:
+                        bullets.append([player.copy(), direction.normalize() * 500])
+                    ammo -= 1
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
+                    paused = True
+
+            keys = pygame.key.get_pressed()
+            movement = pygame.Vector2(
+                keys[pygame.K_d] - keys[pygame.K_a],
+                keys[pygame.K_s] - keys[pygame.K_w],
+            )
+            if movement.length_squared() > 0:
+                player += movement.normalize() * playerSpeed * dt
+            player.x = max(14, min(SCREENWIDTH - 14, player.x))
+            player.y = max(14, min(SCREENHEIGHT - 14, player.y))
+            for bullet in bullets:
+                bullet[0] += bullet[1] * dt
+            bullets = [
+                bullet for bullet in bullets
+                if screen.get_rect().collidepoint(bullet[0])
+            ]
+
+            screen.fill((30, 30, 40))
+            mouse = pygame.Vector2(pygame.mouse.get_pos())
+            pygame.draw.line(screen, (100, 110, 130), player, mouse, 2)
+            pygame.draw.circle(screen, (90, 210, 170), player, 14)
+            for position, _velocity in bullets:
+                pygame.draw.circle(screen, (255, 220, 100), position, 4)
+
+
+            for enemy in enemyPos:
+                position = enemy["position"]
+                pygame.draw.circle(screen, "red", position, 13)
+                towardPlayer = player - position
+                if towardPlayer.length_squared() > 0:
+                    forward = towardPlayer.normalize()
+                    sideways = pygame.Vector2(-forward.y, forward.x)
+                    wiggle = math.sin(gameTime * 2 + enemy["phase"]) * 15
+                    offset = enemy["lane"] + wiggle
+                    target = player + sideways * offset
+                    moveDir = target - position
+                    if moveDir.length_squared() > 0:
+                        position += moveDir.normalize() * enemy["speed"] * dt
+            for enemy in enemyPos[:]:
+                enemyHit = False
+                for bullet in bullets[:]:
+                    if enemy["position"].distance_to(bullet[0]) < 17:
+                        bullets.remove(bullet)
+                        enemyPos.remove(enemy)
+                        score += 1
+                        enemyHit = True
+                        break
+                if enemyHit:
+                    continue
+                if enemy["position"].distance_to(player) < 27:
+                    enemyPos.remove(enemy)
+                    health -= 1
+                    if health <= 0:
+                        running = False
+            
+            healthTitle = healthTitleFont.render("Health:", True, (255, 255, 255))
+            if health > 12:
+                color = (29, 136, 29)
+            elif health > 6:
+                color = (196, 150, 23)
+            elif health > 3:
+                color = (229, 101, 46)
+            else:
+                color = (200, 30, 30)
+
+            healthText = healthFont.render(f"{"█" * health}", True, color)
+
+            screen.blit(healthTitle, (10, 40))
+            screen.blit(healthText, (110, 51))
+            scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
+            screen.blit(scoreText, (10, 10))
+            ammoText = scoreFont.render(f"Ammo: {ammo}", True, (255, 255, 255))
+            screen.blit(ammoText, (10, 70))
+            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.4, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
+            screen.blit(enemyTimerText, (10, 100))
+            for item in loot:
+                pygame.draw.circle(screen, (100, 200, 100) if item['type'] == 'health' else (200, 200, 50), item['position'], 8)
+                if player.distance_to(item['position']) < 22:
+                    if item['type'] == 'health':
+                        health = min(20, health + 5)
+                    elif item['type'] == 'ammo':
+                        ammo = min(100, ammo + 10)
+                    loot.remove(item)
+            pygame.display.flip()
+
+        
+            # pyrefly: ignore[invalid-syntax]
+            await asyncio.sleep(0)
+        else:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
+                    paused = False
+            pauseText = scoreFont.render("Paused. Press ESC to resume.", True, (255, 255, 255))
+            screen.blit(pauseText, (SCREENWIDTH // 2 - pauseText.get_width() // 2, SCREENHEIGHT // 2 - pauseText.get_height() // 2))
+            pygame.display.flip()
+            await asyncio.sleep(0)
+    pygame.quit()
+asyncio.run(main())
