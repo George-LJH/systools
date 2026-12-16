@@ -5,35 +5,85 @@ from pyscript import when
 import random
 from typing import Any
 import math
+import time
 # pyrefly: ignore[missing-import]
-from js import document, alert
+from js import document, alert, prompt
 from urllib.parse import quote
 # pyrefly: ignore[missing-import]
 from pyscript import fetch
+from pyodide.ffi import JsException
 BASE_URL = "https://keyvalue.immanuel.co/api/KeyVal"
-APP_KEY = "s125371-topdown-shooter"
+APP_KEY = "vg4cazx0"
+HIGH_SCORE_CACHE_SECONDS = 30
+highScoreCache = (0, "Unknown")
+highScoreLastFetch: float | None = None
+
 async def updateVal(key, value):
     safe_key = quote(str(key)[:64], safe="")
     safe_val = quote(str(value)[:1024], safe="")
     
     url = f"{BASE_URL}/UpdateValue/{APP_KEY}/{safe_key}/{safe_val}"
-    response = await fetch(url, method="POST")
+    try:
+        response = await fetch(url, method="POST")
+    except JsException as error:
+        print(f"POST failed for {key}: {error}")
+        return False
     
     if response.ok:
         print(f"Updated {key} -> {value}")
+        return True
     else:
         print("POST failed:", response.status)
+        return False
 
 async def getVal(key):
     safe_key = quote(str(key)[:64], safe="")
     url = f"{BASE_URL}/GetValue/{APP_KEY}/{safe_key}"
     
-    response = await fetch(url)
+    try:
+        response = await fetch(url)
+    except JsException as error:
+        print(f"GET failed for {key}: {error}")
+        return None
+
     if response.ok:
-        raw_text = await response.text()
+        try:
+            raw_text = await response.text()
+        except JsException as error:
+            print(f"GET failed reading {key}: {error}")
+            return None
         clean_value = raw_text.strip('"')
         return clean_value
+    print(f"GET failed for {key}: HTTP {response.status}")
     return None
+
+async def getHighScore():
+    global highScoreCache, highScoreLastFetch
+    now = time.monotonic()
+    if highScoreLastFetch is not None and now - highScoreLastFetch < HIGH_SCORE_CACHE_SECONDS:
+        return highScoreCache
+    highScoreLastFetch = now
+
+    rawScore = await getVal("highscore")
+    rawName = await getVal("highscoreName")
+
+    try:
+        highScore = int(rawScore) if rawScore and rawScore.strip() else highScoreCache[0]
+    except (TypeError, ValueError):
+        highScore = highScoreCache[0]
+
+    name = rawName.strip() if rawName and rawName.strip() else highScoreCache[1]
+    highScoreCache = (highScore, name)
+    return highScoreCache
+
+def cacheHighScore(highScore, name):
+    global highScoreCache, highScoreLastFetch
+    highScoreCache = (highScore, name)
+    highScoreLastFetch = time.monotonic()
+
+async def getHighScoreText():
+    highScore, name = await getHighScore()
+    return f"High Score: {highScore} by {name}"
 
 pygame.init()
 SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
@@ -298,16 +348,15 @@ async def main():
                         gameOver = True
                         document.exitPointerLock()
                         if highscoreEligible:
-                            savedScore = await getVal("highscore")
-                            if savedScore is None or not savedScore.strip():
-                                high_score = 0
-                            else:
-                                high_score = int(savedScore)
+                            highScore, _ = await getHighScore()
 
-                            if score > high_score:
-                                await updateVal("highscore", str(score))
-                                alert(f"{score} is the new high score!")
-                            
+                            if score > highScore:
+                                scoreSaved = await updateVal("highscore", str(score))
+                                highScoreName = (prompt("New high score! Enter your name:") or "").strip() or "Unknown"
+                                nameSaved = await updateVal("highscoreName", highScoreName)
+                                cacheHighScore(score, highScoreName)
+                                if not scoreSaved or not nameSaved:
+                                    print("High score could not be fully saved; keeping it for this session.")
             
             healthTitle = healthTitleFont.render("Health:", True, (255, 255, 255))
             if health > 12:
@@ -341,6 +390,7 @@ async def main():
                     loot.remove(item)
             if not started:
                 message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot"]
+                message += [await getHighScoreText()]
                 for i in range(len(message)):
                     menuText = scoreFont.render(message[i], True, (255, 255, 255))
                     screen.blit(
@@ -376,6 +426,7 @@ async def main():
                 message = ["Paused. Press TAB to resume."]
             else:
                 message = []
+            message += [await getHighScoreText()]
             for i in range(len(message)):
                 menuText = scoreFont.render(message[i], True, (255, 255, 255))
                 screen.blit(
