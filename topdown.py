@@ -247,9 +247,11 @@ async def main():
             else:
                 color = (200, 30, 30)
 
+            healthBackdrop = healthFont.render(f"{"█" * 20}", True, (166,166,166))
             healthText = healthFont.render(f"{"█" * health}", True, color)
 
             screen.blit(healthTitle, (10, 40))
+            screen.blit(healthBackdrop, (110, 51))
             screen.blit(healthText, (110, 51))
             scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
             screen.blit(scoreText, (10, 10))
