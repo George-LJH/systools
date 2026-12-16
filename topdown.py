@@ -195,7 +195,7 @@ async def main():
                 enemyTimer -= dt
             if enemyTimer <= 0:
                 enemyPos.append(spawnEnemy(spawnCoords))
-                enemyTimer = max(0.1, 1 - score * 0.01)
+                enemyTimer = max(0.4, 1 - score * 0.01)
             if lootTimer > 0:
                 lootTimer -= dt
             if lootTimer <= 0:
@@ -378,7 +378,7 @@ async def main():
             screen.blit(scoreText, (10, 10))
             ammoText = scoreFont.render(f"Ammo: {ammo}", True, (255, 255, 255))
             screen.blit(ammoText, (10, 70))
-            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.1, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
+            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.4, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
             screen.blit(enemyTimerText, (10, 100))
             for item in loot:
                 pygame.draw.circle(screen, (100, 200, 100) if item['type'] == 'health' else (200, 200, 50), item['position'], 8)
