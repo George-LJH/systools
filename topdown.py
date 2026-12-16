@@ -6,7 +6,35 @@ import random
 from typing import Any
 import math
 # pyrefly: ignore[missing-import]
-from js import document
+from js import document, alert
+from urllib.parse import quote
+# pyrefly: ignore[missing-import]
+from pyscript import fetch
+BASE_URL = "https://keyvalue.immanuel.co/api/KeyVal"
+APP_KEY = "s125371-topdown-shooter"
+async def updateVal(key, value):
+    safe_key = quote(str(key)[:64], safe="")
+    safe_val = quote(str(value)[:1024], safe="")
+    
+    url = f"{BASE_URL}/UpdateValue/{APP_KEY}/{safe_key}/{safe_val}"
+    response = await fetch(url, method="POST")
+    
+    if response.ok:
+        print(f"Updated {key} -> {value}")
+    else:
+        print("POST failed:", response.status)
+
+async def getVal(key):
+    safe_key = quote(str(key)[:64], safe="")
+    url = f"{BASE_URL}/GetValue/{APP_KEY}/{safe_key}"
+    
+    response = await fetch(url)
+    if response.ok:
+        raw_text = await response.text()
+        clean_value = raw_text.strip('"')
+        return clean_value
+    return None
+
 pygame.init()
 SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
@@ -72,14 +100,43 @@ async def main():
     ammo = 100
     lootTimer = 3
     paused = False
-    autoaim = False
+    autoaim = True
     botShootTimer = 0.0
     botShootInterval = 0.1
     botMode = 2
     started = False
     gameOver = False
+    highscoreEligible = True
+    def startNewGame():
+        nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
+        nonlocal health, loot, ammo, lootTimer, paused, autoaim
+        nonlocal botShootTimer, started, gameOver, highscoreEligible
+
+        enemyTimer = 1
+        player = pygame.Vector2(320, 180)
+        bullets = []
+        enemyPos = [spawnEnemy(spawnCoords) for _ in range(5)]
+        gameTime = 0.0
+        score = 0
+        health = 20
+        loot = [
+            {
+                'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)),
+                'type': random.choice(['health', 'ammo']),
+            }
+            for _ in range(5)
+        ]
+        ammo = 100
+        lootTimer = 3
+        paused = False
+        autoaim = False
+        botShootTimer = 0.0
+        started = True
+        gameOver = False
+        highscoreEligible = True
+
     while running:
-        if not paused and started and not gameOver:
+        if not paused and not gameOver:
             dt = min(clock.tick(60) / 1000, 0.05)
             botShootTimer = max(0.0, botShootTimer - dt)
             gameTime += dt
@@ -100,7 +157,9 @@ async def main():
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and ammo > 0:
+                elif not started and event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                    startNewGame()
+                elif started and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and ammo > 0:
                     target = getAutoaimTarget(player, enemyPos, autoaim)
                     direction = target - player
                     if direction.length_squared() > 0:
@@ -108,13 +167,13 @@ async def main():
                     ammo -= 1
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
                     paused = True
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_m:
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_m and started:
                     autoaim = not autoaim
-            
+                    highscoreEligible = False
             
             
             # BOT CODE STARTS HERE
-            if botMode in (1,2) and autoaim:
+            if botMode in (1,2) and autoaim or not started:
                 ammoLoot = min(
                     (item for item in loot if item["type"] == "ammo"),
                     key=lambda item: player.distance_squared_to(item["position"]),
@@ -161,7 +220,7 @@ async def main():
                     moveDir.y -= (player.y - (SCREEN_HEIGHT - wallMargin)) / wallMargin * 2
                 if moveDir.length_squared() > 0:
                     player += moveDir.normalize() * playerSpeed * dt
-            if botMode == 2 and autoaim:
+            if botMode == 2 and autoaim or not started:
                 if botShootTimer <= 0 and ammo > 0:
                     target = min(
                         (
@@ -183,10 +242,12 @@ async def main():
 
 
             keys = pygame.key.get_pressed()
-            movement = pygame.Vector2(
-                keys[pygame.K_d] - keys[pygame.K_a],
-                keys[pygame.K_s] - keys[pygame.K_w],
-            )
+            movement = pygame.Vector2(0,0)
+            if started:
+                movement = pygame.Vector2(
+                    keys[pygame.K_d] - keys[pygame.K_a],
+                    keys[pygame.K_s] - keys[pygame.K_w],
+                )
             if movement.length_squared() > 0:
                 player += movement.normalize() * playerSpeed * dt
             player.x = max(14, min(SCREEN_WIDTH - 14, player.x))
@@ -236,6 +297,17 @@ async def main():
                     if health <= 0:
                         gameOver = True
                         document.exitPointerLock()
+                        if highscoreEligible:
+                            savedScore = await getVal("highscore")
+                            if savedScore is None or not savedScore.strip():
+                                high_score = 0
+                            else:
+                                high_score = int(savedScore)
+
+                            if score > high_score:
+                                await updateVal("highscore", str(score))
+                                alert(f"{score} is the new high score!")
+                            
             
             healthTitle = healthTitleFont.render("Health:", True, (255, 255, 255))
             if health > 12:
@@ -267,6 +339,17 @@ async def main():
                     elif item['type'] == 'ammo':
                         ammo = min(100, ammo + 10)
                     loot.remove(item)
+            if not started:
+                message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot"]
+                for i in range(len(message)):
+                    menuText = scoreFont.render(message[i], True, (255, 255, 255))
+                    screen.blit(
+                        menuText,
+                        (
+                            SCREEN_WIDTH // 2 - menuText.get_width() // 2,
+                            SCREEN_HEIGHT // 2 - menuText.get_height() // 2 + i * 30,
+                        ),
+                    )
             pygame.display.flip()
 
         
@@ -279,26 +362,29 @@ async def main():
                 elif event.type == pygame.KEYDOWN:
                     if gameOver and event.key == pygame.K_q:
                         running = False
-                    elif not started and event.key == pygame.K_RETURN:
-                        started = True
+                    elif gameOver and event.key == pygame.K_RETURN:
+                        startNewGame()
                     elif started and paused and event.key == pygame.K_TAB:
                         paused = False
 
             screen.fill((30, 30, 40))
             if gameOver:
-                message = f"Game over! Score: {score}. Press Q to quit, or ENTER to restart."
+                message = [f"Game over! Score: {score}. Press Q to quit, or ENTER to restart."]
             elif not started:
-                message = "Press ENTER to start."
+                message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot"]
+            elif paused:
+                message = ["Paused. Press TAB to resume."]
             else:
-                message = "Paused. Press TAB to resume."
-            menuText = scoreFont.render(message, True, (255, 255, 255))
-            screen.blit(
-                menuText,
-                (
-                    SCREEN_WIDTH // 2 - menuText.get_width() // 2,
-                    SCREEN_HEIGHT // 2 - menuText.get_height() // 2,
-                ),
-            )
+                message = []
+            for i in range(len(message)):
+                menuText = scoreFont.render(message[i], True, (255, 255, 255))
+                screen.blit(
+                    menuText,
+                    (
+                        SCREEN_WIDTH // 2 - menuText.get_width() // 2,
+                        SCREEN_HEIGHT // 2 - menuText.get_height() // 2 + i * 30,
+                    ),
+                )
             pygame.display.flip()
             await asyncio.sleep(0)
     pygame.quit()
