@@ -250,7 +250,7 @@ async def main():
                     if toLoot.length_squared() > 0:
                         moveDir += toLoot.normalize()
 
-                avoidDist = 90
+                avoidDist = 110
                 for enemy in enemyPos:
                     away = player - enemy["position"]
                     distance = away.length()
