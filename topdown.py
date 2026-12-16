@@ -11,6 +11,7 @@ from js import document, alert, prompt
 from urllib.parse import quote
 # pyrefly: ignore[missing-import]
 from pyscript import fetch
+# pyrefly: ignore[missing-import]
 from pyodide.ffi import JsException
 BASE_URL = "https://keyvalue.immanuel.co/api/KeyVal"
 APP_KEY = "vg4cazx0"
@@ -193,9 +194,8 @@ async def main():
             if enemyTimer> 0:
                 enemyTimer -= dt
             if enemyTimer <= 0:
-                if len(enemyPos) < 30:
-                    enemyPos.append(spawnEnemy(spawnCoords))
-                enemyTimer = max(0.4, 1 - score * 0.01)
+                enemyPos.append(spawnEnemy(spawnCoords))
+                enemyTimer = max(0.1, 1 - score * 0.01)
             if lootTimer > 0:
                 lootTimer -= dt
             if lootTimer <= 0:
@@ -250,13 +250,13 @@ async def main():
                     if toLoot.length_squared() > 0:
                         moveDir += toLoot.normalize()
 
-                avoidDist = 120
+                avoidDist = 90
                 for enemy in enemyPos:
                     away = player - enemy["position"]
                     distance = away.length()
                     if 0 < distance < avoidDist:
                         strength = (avoidDist - distance) / avoidDist
-                        moveDir += away.normalize() * strength * 1
+                        moveDir += away.normalize() * strength * 0.5
                 wallMargin = 100
 
                 if player.x < wallMargin:
@@ -378,7 +378,7 @@ async def main():
             screen.blit(scoreText, (10, 10))
             ammoText = scoreFont.render(f"Ammo: {ammo}", True, (255, 255, 255))
             screen.blit(ammoText, (10, 70))
-            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.4, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
+            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.1, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
             screen.blit(enemyTimerText, (10, 100))
             for item in loot:
                 pygame.draw.circle(screen, (100, 200, 100) if item['type'] == 'health' else (200, 200, 50), item['position'], 8)
