@@ -92,7 +92,6 @@ screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 
 pygame.display.set_caption("topdown shooter")
 clock = pygame.time.Clock()
-canvas = document.getElementsByTagName("canvas")
 @when('click', '#canvas')
 def lock_pointer(event):
   if not event.target.ownerDocument.pointerLockElement:
@@ -108,10 +107,9 @@ def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
 def font(size: int) -> pygame.font.Font:
     return pygame.font.Font("JetBrainsMono.ttf", size)
 
-healthTitleFont = font(24)
 healthFont = font(10)
 scoreFont = font(24)
-
+ammoFont = font(16)
 MARGIN = 20
 
 y_positions = [SCREEN_HEIGHT * 0.17, SCREEN_HEIGHT * 0.5, SCREEN_HEIGHT * 0.83]
@@ -130,6 +128,13 @@ spawnCoords: list[pygame.Vector2] = [
 
 
 playerSpeed = 220
+def wrappedDelta(start: pygame.Vector2, end: pygame.Vector2) -> pygame.Vector2:
+    width = SCREEN_WIDTH - 28
+    height = SCREEN_HEIGHT - 28
+    dx = (end.x - start.x + width / 2) % width - width / 2
+    dy = (end.y - start.y + height / 2) % height - height / 2
+    return pygame.Vector2(dx, dy)
+
 def getAutoaimTarget(player, enemies, autoAim):
     if autoAim and enemies:
         nearest = min(
@@ -226,12 +231,12 @@ async def main():
             if botMode in (1,2) and autoaim or not started:
                 ammoLoot = min(
                     (item for item in loot if item["type"] == "ammo"),
-                    key=lambda item: player.distance_squared_to(item["position"]),
+                    key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
                     default=None,
                 )
                 healthLoot = min(
                     (item for item in loot if item["type"] == "health"),
-                    key=lambda item: player.distance_squared_to(item["position"]),
+                    key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
                     default=None,
                 )
 
@@ -246,28 +251,17 @@ async def main():
                 moveDir = pygame.Vector2()
 
                 if loots is not None:
-                    toLoot = loots["position"] - player
+                    toLoot = wrappedDelta(player, loots["position"])
                     if toLoot.length_squared() > 0:
                         moveDir += toLoot.normalize()
 
                 avoidDist = 110
                 for enemy in enemyPos:
-                    away = player - enemy["position"]
+                    away = wrappedDelta(enemy["position"], player)
                     distance = away.length()
                     if 0 < distance < avoidDist:
                         strength = (avoidDist - distance) / avoidDist
                         moveDir += away.normalize() * strength * 0.5
-                wallMargin = 100
-
-                if player.x < wallMargin:
-                    moveDir.x += (wallMargin - player.x) / wallMargin * 2
-                elif player.x > SCREEN_WIDTH - wallMargin:
-                    moveDir.x -= (player.x - (SCREEN_WIDTH - wallMargin)) / wallMargin * 2
-
-                if player.y < wallMargin:
-                    moveDir.y += (wallMargin - player.y) / wallMargin * 2
-                elif player.y > SCREEN_HEIGHT - wallMargin:
-                    moveDir.y -= (player.y - (SCREEN_HEIGHT - wallMargin)) / wallMargin * 2
                 if moveDir.length_squared() > 0:
                     player += moveDir.normalize() * playerSpeed * dt
             if botMode == 2 and autoaim or not started:
@@ -300,8 +294,15 @@ async def main():
                 )
             if movement.length_squared() > 0:
                 player += movement.normalize() * playerSpeed * dt
-            player.x = max(14, min(SCREEN_WIDTH - 14, player.x))
-            player.y = max(14, min(SCREEN_HEIGHT - 14, player.y))
+            if player.x < 14:
+                player.x = SCREEN_WIDTH - 14
+            elif player.x > SCREEN_WIDTH - 14:
+                player.x = 14
+
+            if player.y < 14:
+                player.y = SCREEN_HEIGHT - 14
+            elif player.y > SCREEN_HEIGHT - 14:
+                player.y = 14
             for bullet in bullets:
                 bullet[0] += bullet[1] * dt
             bullets = [
@@ -310,7 +311,13 @@ async def main():
             ]
 
             screen.fill((30, 30, 40))
-            mouse = pygame.Vector2(pygame.mouse.get_pos())
+            for item in loot:
+                pygame.draw.circle(
+                    screen,
+                    (100, 200, 100) if item['type'] == 'health' else (200, 200, 50),
+                    item['position'],
+                    8,
+                )
             pygame.draw.line(screen, (100, 110, 130), player, getAutoaimTarget(player, enemyPos, autoaim), 2)
             pygame.draw.circle(screen, (90, 210, 170), player, 14)
             for position, _velocity, _target in bullets:
@@ -358,7 +365,6 @@ async def main():
                                 if not scoreSaved or not nameSaved:
                                     print("High score could not be fully saved; keeping it for this session.")
             
-            healthTitle = healthTitleFont.render("Health:", True, (255, 255, 255))
             if health > 12:
                 color = (29, 136, 29)
             elif health > 6:
@@ -370,18 +376,47 @@ async def main():
 
             healthBackdrop = healthFont.render(f"{"█" * 20}", True, (166,166,166))
             healthText = healthFont.render(f"{"█" * health}", True, color)
+            ammoText = ammoFont.render(f"Ammo: {ammo}", True, (255, 255, 255))
 
-            screen.blit(healthTitle, (10, 40))
-            screen.blit(healthBackdrop, (110, 51))
-            screen.blit(healthText, (110, 51))
             scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
             screen.blit(scoreText, (10, 10))
-            ammoText = scoreFont.render(f"Ammo: {ammo}", True, (255, 255, 255))
-            screen.blit(ammoText, (10, 70))
             enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.4, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
-            screen.blit(enemyTimerText, (10, 100))
+            screen.blit(enemyTimerText, (10, 50))
+            highScore, highScoreName = await getHighScore()
+            highscoreText = scoreFont.render(
+                f"High Score: {highScoreName if score < highScore else 'You'} - {highScore if score < highScore else score}", True, (255, 255, 255)
+            )
+           
+            screen.blit(highscoreText, (10, 90))
+
+            barWidth = healthBackdrop.get_width()
+            barHeight = healthBackdrop.get_height()
+
+            barX = int(player.x - barWidth / 2)
+            barY = int(player.y - 14 - barHeight - 4)
+
+            if barY < 0:
+                barY = int(player.y + 14 + 4)
+
+            barX = max(0, min(SCREEN_WIDTH - barWidth, barX))
+
+            #
+
+            ammoWidth = ammoText.get_width()
+            ammoHeight = ammoText.get_height()
+
+            ammoX = int(player.x - ammoWidth / 2)
+            ammoY = int(player.y - 14 - ammoHeight - 16)
+
+            if ammoY < 0:
+                ammoY = int(player.y + 14 + 16)
+
+            ammoX = max(0, min(SCREEN_WIDTH - ammoWidth, ammoX))
+            screen.blit(healthBackdrop, (barX, barY))
+            screen.blit(healthText, (barX, barY))
+            screen.blit(ammoText, (ammoX, ammoY))
+
             for item in loot:
-                pygame.draw.circle(screen, (100, 200, 100) if item['type'] == 'health' else (200, 200, 50), item['position'], 8)
                 if player.distance_to(item['position']) < 22:
                     if item['type'] == 'health':
                         health = min(20, health + 5)
@@ -421,7 +456,7 @@ async def main():
             if gameOver:
                 message = [f"Game over! Score: {score}. Press Q to quit, or ENTER to restart."]
             elif not started:
-                message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot"]
+                message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot", "Pick up Green Orbs for health and Yellow for Ammo"]
             elif paused:
                 message = ["Paused. Press TAB to resume."]
             else:
