@@ -286,7 +286,7 @@ async def main():
 
             screen.fill((30, 30, 40))
             if gameOver:
-                message = f"Game over! Score: {score}. Press Q to quit."
+                message = f"Game over! Score: {score}. Press Q to quit, or ENTER to restart."
             elif not started:
                 message = "Press ENTER to start."
             else:
