@@ -163,6 +163,16 @@ async def main():
     started = False
     gameOver = False
     highscoreEligible = True
+    gameInstructions = [
+        "Press ENTER to start",
+        "Move with WASD",
+        "Use mouse to aim",
+        "Left click to shoot",
+        "Press M to toggle bot",
+        "Pick up Green Orbs for health and Yellow for Ammo",
+        "Going on the edge of oneside will warp you to the other side",
+    ]
+
     def startNewGame():
         nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
@@ -424,7 +434,7 @@ async def main():
                         ammo = min(100, ammo + 10)
                     loot.remove(item)
             if not started:
-                message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot"]
+                message = gameInstructions.copy()
                 message += [await getHighScoreText()]
                 for i in range(len(message)):
                     menuText = scoreFont.render(message[i], True, (255, 255, 255))
@@ -456,7 +466,7 @@ async def main():
             if gameOver:
                 message = [f"Game over! Score: {score}. Press Q to quit, or ENTER to restart."]
             elif not started:
-                message = ["Press ENTER to start", "Move with WASD", "Use mouse to aim", "Left click to shoot", "Press M to toggle bot", "Pick up Green Orbs for health and Yellow for Ammo"]
+                message = gameInstructions.copy()
             elif paused:
                 message = ["Paused. Press TAB to resume."]
             else:
