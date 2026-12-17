@@ -292,9 +292,6 @@ async def main():
                 elif health <= 15 and healthLoot is not None:
                     loots = healthLoot
                 else:
-                    # loots = ammoLoot if ammoLoot is not None else healthLoot
-                    # if loots == healthLoot and health > 15:
-                        # loots = None
                     loots = None
                 moveDir = pygame.Vector2()
 
