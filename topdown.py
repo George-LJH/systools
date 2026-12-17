@@ -16,7 +16,7 @@ from pyodide.ffi import JsException
 BASE_URL = "https://keyvalue.immanuel.co/api/KeyVal"
 APP_KEY = "vg4cazx0"
 HIGH_SCORE_CACHE_SECONDS = 30
-highScoreCache = (0, "Unknown")
+highScoreCache: tuple[int, str] | None = None
 highScoreLastFetch: float | None = None
 
 async def updateVal(key, value):
@@ -58,22 +58,33 @@ async def getVal(key):
     print(f"GET failed for {key}: HTTP {response.status}")
     return None
 
-async def getHighScore():
+async def getHighScore(forceRefresh: bool = False) -> tuple[int, str] | None:
     global highScoreCache, highScoreLastFetch
     now = time.monotonic()
-    if highScoreLastFetch is not None and now - highScoreLastFetch < HIGH_SCORE_CACHE_SECONDS:
+    if (
+        not forceRefresh
+        and highScoreLastFetch is not None
+        and now - highScoreLastFetch < HIGH_SCORE_CACHE_SECONDS
+    ):
         return highScoreCache
     highScoreLastFetch = now
 
     rawScore = await getVal("highscore")
-    rawName = await getVal("highscoreName")
+    if rawScore is None:
+        return None
 
     try:
-        highScore = int(rawScore) if rawScore and rawScore.strip() else highScoreCache[0]
-    except (TypeError, ValueError):
-        highScore = highScoreCache[0]
+        highScore = int(rawScore) if rawScore.strip() else 0
+    except ValueError:
+        print(f"GET failed for highscore: invalid value {rawScore!r}")
+        return None
 
-    name = rawName.strip() if rawName and rawName.strip() else highScoreCache[1]
+    rawName = await getVal("highscoreName")
+    name = (
+        rawName.strip()
+        if rawName and rawName.strip()
+        else highScoreCache[1] if highScoreCache else "Unknown"
+    )
     highScoreCache = (highScore, name)
     return highScoreCache
 
@@ -83,7 +94,10 @@ def cacheHighScore(highScore, name):
     highScoreLastFetch = time.monotonic()
 
 async def getHighScoreText():
-    highScore, name = await getHighScore()
+    highScoreRecord = await getHighScore()
+    if highScoreRecord is None:
+        return "High Score: unavailable"
+    highScore, name = highScoreRecord
     return f"High Score: {highScore} by {name}"
 
 pygame.init()
@@ -228,7 +242,7 @@ async def main():
                     target = getAutoaimTarget(player, enemyPos, autoaim)
                     direction = target - player
                     if direction.length_squared() > 0:
-                        bullets.append([player.copy(), direction.normalize() * 500, None])
+                        bullets.append([player.copy(), direction.normalize() * 2000, None])
                     ammo -= 1
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
                     paused = True
@@ -288,7 +302,7 @@ async def main():
                     if target is not None:
                         direction = target["position"] - player
                         if direction.length_squared() > 0:
-                            bullets.append([player.copy(), direction.normalize() * 500, target])
+                            bullets.append([player.copy(), direction.normalize() * 2000, target])
                             ammo -= 1
                             botShootTimer = botShootInterval
 
@@ -319,7 +333,6 @@ async def main():
                 bullet for bullet in bullets
                 if screen.get_rect().collidepoint(bullet[0])
             ]
-
             screen.fill((30, 30, 40))
             for item in loot:
                 pygame.draw.circle(
@@ -365,9 +378,10 @@ async def main():
                         gameOver = True
                         document.exitPointerLock()
                         if highscoreEligible:
-                            highScore, _ = await getHighScore()
-
-                            if score > highScore:
+                            highScoreRecord = await getHighScore(forceRefresh=True)
+                            if highScoreRecord is None:
+                                print("High score could not be verified; skipping the save.")
+                            elif score > highScoreRecord[0]:
                                 scoreSaved = await updateVal("highscore", str(score))
                                 highScoreName = (prompt("New high score! Enter your name:") or "").strip() or "Unknown"
                                 nameSaved = await updateVal("highscoreName", highScoreName)
@@ -392,10 +406,16 @@ async def main():
             screen.blit(scoreText, (10, 10))
             enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.4, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
             screen.blit(enemyTimerText, (10, 50))
-            highScore, highScoreName = await getHighScore()
-            highscoreText = scoreFont.render(
-                f"High Score: {highScoreName if score < highScore else 'You'} - {highScore if score < highScore else score}", True, (255, 255, 255)
-            )
+            highScoreRecord = await getHighScore()
+            if highScoreRecord is None:
+                highscoreLabel = "High Score: unavailable"
+            else:
+                highScore, highScoreName = highScoreRecord
+                highscoreLabel = (
+                    f"High Score: {highScoreName if score < highScore else 'You'} - "
+                    f"{highScore if score < highScore else score}"
+                )
+            highscoreText = scoreFont.render(highscoreLabel, True, (255, 255, 255))
            
             screen.blit(highscoreText, (10, 90))
 
