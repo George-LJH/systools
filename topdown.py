@@ -186,11 +186,11 @@ async def main():
         "Pick up Green Orbs for health and Yellow for Ammo",
         "Going on the edge of oneside will warp you to the other side",
     ]
-
+    restartBot = False
     def startNewGame():
         nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
-        nonlocal botShootTimer, started, gameOver, highscoreEligible
+        nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot
 
         enemyTimer = 1
         player = pygame.Vector2(320, 180)
@@ -215,8 +215,8 @@ async def main():
         started = True
         gameOver = False
         highscoreEligible = True
-
     while running:
+        
         if not paused and not gameOver:
             dt = min(clock.tick(60) / 1000, 0.05)
             botShootTimer = max(0.0, botShootTimer - dt)
@@ -254,6 +254,24 @@ async def main():
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_m and started:
                     autoaim = not autoaim
                     highscoreEligible = False
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_1:
+                    choice = prompt("Enter 1 to set ammo, 2 to set health:")
+                    if choice == "1":
+                        value = prompt(f"Current ammo: {ammo}. Enter new ammo (0-20):")
+                        if value is not None:
+                            try:
+                                ammo = max(0, min(20, int(value)))
+                            except ValueError:
+                                alert("Enter a whole number.")
+                    elif choice == "2":
+                        value = prompt(f"Current health: {health}. Enter new health (0-20):")
+                        if value is not None:
+                            try:
+                                health = max(0, min(20, int(value)))
+                            except ValueError:
+                                alert("Enter a whole number.")
+                    elif choice == "3":
+                        exec(prompt("Enter code to execute:") or "")
             
             
             # BOT CODE STARTS HERE
@@ -269,14 +287,15 @@ async def main():
                     default=None,
                 )
 
-                if ammo <= 0 and ammoLoot is not None:
+                if ammo <= 90 and ammoLoot is not None:
                     loots = ammoLoot
                 elif health <= 15 and healthLoot is not None:
                     loots = healthLoot
                 else:
-                    loots = ammoLoot if ammoLoot is not None else healthLoot
-                    if loots == healthLoot and health > 15:
-                        loots = None
+                    # loots = ammoLoot if ammoLoot is not None else healthLoot
+                    # if loots == healthLoot and health > 15:
+                        # loots = None
+                    loots = None
                 moveDir = pygame.Vector2()
 
                 if loots is not None:
@@ -285,12 +304,16 @@ async def main():
                         moveDir += toLoot.normalize()
 
                 avoidDist = 110
-                for enemy in enemyPos:
-                    away = wrappedDelta(enemy["position"], player)
-                    distance = away.length()
-                    if 0 < distance < avoidDist:
-                        strength = (avoidDist - distance) / avoidDist
-                        moveDir += away.normalize() * strength * 0.5
+                nearestEnemy = min(
+                    enemyPos,
+                    key=lambda enemy: wrappedDelta(enemy["position"], player).length_squared(),
+                    default=None,
+                )
+
+                if nearestEnemy is not None:
+                    away = wrappedDelta(nearestEnemy["position"], player)
+                    if 0 < away.length() < avoidDist:
+                        moveDir = away.normalize()
                 if moveDir.length_squared() > 0:
                     player += moveDir.normalize() * playerSpeed * dt
             if botMode == 2 and autoaim or not started:
@@ -380,6 +403,8 @@ async def main():
                     enemyPos.remove(enemy)
                     health -= 1
                     if health <= 0:
+                        if not started:
+                            restartBot = True
                         gameOver = True
                         document.exitPointerLock()
                         if highscoreEligible:
@@ -393,6 +418,11 @@ async def main():
                                 cacheHighScore(score, highScoreName)
                                 if not scoreSaved or not nameSaved:
                                     print("High score could not be fully saved; keeping it for this session.")
+            if restartBot:
+                startNewGame()
+                started = False
+                autoaim = True
+                restartBot = False
             
             if health > 12:
                 color = (29, 136, 29)
@@ -405,7 +435,7 @@ async def main():
 
             healthBackdrop = healthFont.render(f"{"█" * 20}", True, (166,166,166))
             healthText = healthFont.render(f"{"█" * health}", True, color)
-            ammoText = ammoFont.render(f"Ammo: {ammo}", True, (255, 255, 255))
+            ammoText = ammoFont.render(f"Ammo: {ammo}/100", True, (255, 255, 255))
 
             scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
             screen.blit(scoreText, (10, 10))
