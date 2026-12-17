@@ -166,7 +166,7 @@ async def main():
     gameTime = 0.0
     score = 0
     health = 20
-    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo'])} for _ in range(5)]
+    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo']), 'createdAt': gameTime} for _ in range(5)]
     ammo = 100
     lootTimer = 3
     paused = False
@@ -203,6 +203,7 @@ async def main():
             {
                 'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)),
                 'type': random.choice(['health', 'ammo']),
+                'createdAt': gameTime
             }
             for _ in range(5)
         ]
@@ -227,9 +228,13 @@ async def main():
                 enemyTimer = max(0.4, 1 - score * 0.01)
             if lootTimer > 0:
                 lootTimer -= dt
+            loot = [
+                item for item in loot
+                if gameTime - item['createdAt'] < 10
+            ]
             if lootTimer <= 0:
                 if len(loot) < 20:
-                    loot.append({'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo'])})
+                    loot.append({'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo']), 'createdAt': gameTime})
                 lootTimer = 3
             
             
