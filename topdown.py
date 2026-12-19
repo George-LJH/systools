@@ -422,7 +422,12 @@ async def main():
                     continue
                 if enemy["position"].distance_to(player) < 27:
                     enemyPos.remove(enemy)
-                    health -= 1
+                    if enemy["variant"] == "runner":
+                        health -= 1
+                    elif enemy["variant"] == "tank":
+                        health -= 3
+                    else:
+                        health -= 2
                     if health <= 0:
                         if not started:
                             restartBot = True
