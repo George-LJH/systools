@@ -13,6 +13,7 @@ from urllib.parse import quote
 from pyscript import fetch
 # pyrefly: ignore[missing-import]
 from pyodide.ffi import JsException
+
 BASE_URL = "https://keyvalue.immanuel.co/api/KeyVal"
 APP_KEY = "vg4cazx0"
 HIGH_SCORE_CACHE_SECONDS = 30
@@ -112,11 +113,25 @@ def lock_pointer(event):
     event.target.requestPointerLock()
 
 def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
+    variants = ["regular", "runner", "tank"]
+    variant = random.choice(variants)
+    if variant == "regular":
+        speedRange = (60, 100)
+        health = 2
+    elif variant == "runner":
+        speedRange = (150, 300)
+        health = 1
+    elif variant == "tank":
+        speedRange = (30, 50)
+        health = 3
     return {
         "position": random.choice(spawn_list).copy(),
-        "speed": random.uniform(60, 200),
+        "speed": random.uniform(*speedRange),
         "phase": random.uniform(0, math.tau),
         "lane": random.uniform(-50, 50),
+        "variant": variant,
+        "health": health,
+        "maxHealth": health,
     }
 def font(size: int) -> pygame.font.Font:
     return pygame.font.Font("JetBrainsMono.ttf", size)
@@ -374,7 +389,14 @@ async def main():
             
             for enemy in enemyPos:
                 position = enemy["position"]
-                pygame.draw.circle(screen, "red", position, 13)
+                color = (255, 0, 0)
+                dim = enemy["health"] / enemy["maxHealth"]
+                if enemy["variant"] == "runner":
+                    color = (56, 189, 248)
+                elif enemy["variant"] == "tank":
+                    color = (130, 140, 158)
+                color = tuple(int(c * dim) for c in color)
+                pygame.draw.circle(screen, color, position, 13)
                 towardPlayer = player - position
                 if towardPlayer.length_squared() > 0:
                     forward = towardPlayer.normalize()
@@ -390,8 +412,10 @@ async def main():
                 for bullet in bullets[:]:
                     if enemy["position"].distance_to(bullet[0]) < 17:
                         bullets.remove(bullet)
-                        enemyPos.remove(enemy)
-                        score += 1
+                        enemy["health"] -= 1
+                        if enemy["health"] <= 0:
+                            enemyPos.remove(enemy)
+                            score += 1
                         enemyHit = True
                         break
                 if enemyHit:
