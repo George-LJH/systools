@@ -173,7 +173,7 @@ def getAutoaimTarget(player, enemies, autoAim):
         return nearest["position"]
     return pygame.Vector2(pygame.mouse.get_pos())
 async def main(): 
-    enemyTimer = 1
+    enemyTimer = 1.5
     player = pygame.Vector2(320, 180) 
     bullets = []
     enemyPos = [spawnEnemy(spawnCoords) for _ in range(5)]
@@ -207,7 +207,7 @@ async def main():
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
         nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot
 
-        enemyTimer = 1
+        enemyTimer = 1.5
         player = pygame.Vector2(320, 180)
         bullets = []
         enemyPos = [spawnEnemy(spawnCoords) for _ in range(5)]
@@ -240,7 +240,7 @@ async def main():
                 enemyTimer -= dt
             if enemyTimer <= 0:
                 enemyPos.append(spawnEnemy(spawnCoords))
-                enemyTimer = max(0.4, 1 - score * 0.01)
+                enemyTimer = max(0.4, 1 - score * 0.005)
             if lootTimer > 0:
                 lootTimer -= dt
             loot = [
@@ -465,7 +465,7 @@ async def main():
 
             scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
             screen.blit(scoreText, (10, 10))
-            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.4, 1 - score * 0.01):.2f}s", True, (255, 255, 255))
+            enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.8, 1 - score * 0.005):.2f}s", True, (255, 255, 255))
             screen.blit(enemyTimerText, (10, 50))
             highScoreRecord = await getHighScore()
             if highScoreRecord is None:
