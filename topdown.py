@@ -594,7 +594,7 @@ async def main():
 
             screen.fill((30, 30, 40))
             if gameOver:
-                message = [f"Game over! Score: {score}. Press Q to quit, or ENTER to restart."]
+                message = [f"Game over! Score: {score}. Press Q to quit, or ENTER to restart.", f"Accuracy: {(shotsHit / shotsFired * 100) if shotsFired > 0 else 0:.1f}%"]
             elif not started:
                 message = gameInstructions.copy()
             elif paused:
