@@ -159,6 +159,8 @@ spawnCoords: list[pygame.Vector2] = [
 
 
 playerSpeed = 220
+
+crosshairText = scoreFont.render("+", True, (255, 255, 255))
 def wrappedDelta(start: pygame.Vector2, end: pygame.Vector2) -> pygame.Vector2:
     width = SCREEN_WIDTH - 28
     height = SCREEN_HEIGHT - 28
@@ -207,12 +209,13 @@ async def main():
     "TAB: Pause",
     "Blue Enemies = Fast, Grey = Slow, Red = Average",
     ]
-
+    shotsFired = 0
+    shotsHit = 0
     restartBot = False
     def startNewGame():
         nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
-        nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot, shield
+        nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot, shield, shotsFired, shotsHit
 
         enemyTimer = 1.5
         player = pygame.Vector2(320, 180)
@@ -238,6 +241,8 @@ async def main():
         started = True
         gameOver = False
         highscoreEligible = True
+        shotsFired = 0
+        shotsHit = 0
     while running:
         
         if not paused and not gameOver:
@@ -270,6 +275,7 @@ async def main():
                     target = getAutoaimTarget(player, enemyPos, autoaim)
                     direction = target - player
                     if direction.length_squared() > 0:
+                        shotsFired += 1
                         bullets.append([player.copy(), direction.normalize() * 2000, None])
                     ammo -= 1
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
@@ -338,6 +344,7 @@ async def main():
                     if target is not None:
                         direction = target["position"] - player
                         if direction.length_squared() > 0:
+                            shotsFired += 1
                             bullets.append([player.copy(), direction.normalize() * 2000, target])
                             ammo -= 1
                             botShootTimer = botShootInterval
@@ -434,6 +441,7 @@ async def main():
                 for bullet in bullets[:]:
                     if enemy["position"].distance_to(bullet[0]) < 17:
                         bullets.remove(bullet)
+                        shotsHit += 1
                         enemy["health"] -= 1
                         enemy["flashUntil"] = gameTime + 0.12
                         if enemy["health"] <= 0:
@@ -445,6 +453,7 @@ async def main():
                                 score += 3
                             else:
                                 score += 2
+                        
                         enemyHit = True
                         break
                 if enemyHit:
@@ -493,14 +502,17 @@ async def main():
 
             healthBackdrop = healthFont.render(f"{"█" * 20}", True, (166,166,166))
             healthText = healthFont.render(f"{"█" * health}", True, color)
-            ammoText = ammoFont.render(f"Ammo: {ammo}/100", True, (255, 255, 255))
+            accuracy = (shotsHit / shotsFired * 100) if shotsFired > 0 else 0
+            accuracyText = scoreFont.render(f"Accuracy: {accuracy:.1f}%", True, (255, 255, 255))
+            ammoText = ammoFont.render(f"Ammo: {ammo}/100", True, (255, 255, 255) if ammo > 0 else (200, 30, 30))
 
             scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
             screen.blit(scoreText, (10, 10))
             enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.8, 1 - score * 0.005):.2f}s", True, (255, 255, 255))
             screen.blit(enemyTimerText, (10, 50))
+            screen.blit(accuracyText, (10, 130))
             highScoreRecord = await getHighScore()
-            if highScoreRecord is None:
+            if highScoreRecord is None or not started or not highscoreEligible:
                 highscoreLabel = "High Score: unavailable"
             else:
                 highScore, highScoreName = highScoreRecord
@@ -562,6 +574,7 @@ async def main():
                     )
             if health <= 5 and int(gameTime * 2) % 2 == 0:
                 pygame.draw.rect(screen, (200, 30, 30), screen.get_rect(), 5)
+            screen.blit(crosshairText, (getAutoaimTarget(player, enemyPos, autoaim).x - crosshairText.get_width() // 2, getAutoaimTarget(player, enemyPos, autoaim).y - crosshairText.get_height() // 2))
             pygame.display.flip()
 
         
