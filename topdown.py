@@ -560,7 +560,7 @@ async def main():
                             SCREEN_HEIGHT // 2 - menuText.get_height() // 2 + i * 30,
                         ),
                     )
-            if health <= 5:
+            if health <= 5 and int(gameTime * 2) % 2 == 0:
                 pygame.draw.rect(screen, (200, 30, 30), screen.get_rect(), 5)
             pygame.display.flip()
 
