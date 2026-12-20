@@ -307,11 +307,17 @@ async def main():
                     key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
                     default=None,
                 )
-
+                shieldLoot = min(
+                    (item for item in loot if item["type"] == "shield"),
+                    key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
+                    default=None,
+                )
                 if ammo <= 90 and ammoLoot is not None:
                     loots = ammoLoot
                 elif health <= 15 and healthLoot is not None:
                     loots = healthLoot
+                elif shieldLoot is not None and not shield:
+                    loots = shieldLoot
                 else:
                     loots = None
                 moveDir = pygame.Vector2()
