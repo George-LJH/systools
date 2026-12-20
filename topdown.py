@@ -386,27 +386,28 @@ async def main():
                 if screen.get_rect().collidepoint(bullet[0])
             ]
             screen.fill((30, 30, 40))
+            pulseRadius = 10 + int(2 * math.sin(gameTime * 1.5))
             for item in loot:
                 if item['type'] == 'shield':
                     pygame.draw.circle(
                         screen,
                         (50, 150, 250),
                         item['position'],
-                        8,
+                        pulseRadius,
                     )
                 elif item['type'] == 'ammo':
                     pygame.draw.circle(
                         screen,
                         (200, 200, 50),
                         item['position'],
-                        8,
+                        pulseRadius,
                     )
                 elif item['type'] == 'health':
                     pygame.draw.circle(
                         screen,
                         (100, 200, 100),
                         item['position'],
-                        8,
+                        pulseRadius,
                     )
             pygame.draw.line(screen, (100, 110, 130), player, getAutoaimTarget(player, enemyPos, autoaim), 2)
             pygame.draw.circle(screen, (90, 210, 170), player, 14)
