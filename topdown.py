@@ -465,7 +465,7 @@ async def main():
                             restartBot = True
                         gameOver = True
                         document.exitPointerLock()
-                        if highscoreEligible:
+                        if highscoreEligible and started:
                             highScoreRecord = await getHighScore(forceRefresh=True)
                             if highScoreRecord is None:
                                 print("High score could not be verified; skipping the save.")
