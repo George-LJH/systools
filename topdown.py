@@ -420,13 +420,16 @@ async def main():
             for enemy in enemyPos:
                 position = enemy["position"]
                 color = (255, 0, 0)
+                radius = 15
                 dim = enemy["health"] / enemy["maxHealth"]
                 if enemy["variant"] == "runner":
                     color = (56, 189, 248)
+                    radius = 13
                 elif enemy["variant"] == "tank":
                     color = (130, 140, 158)
+                    radius = 20
                 color = tuple(int(c * dim) for c in color)
-                pygame.draw.circle(screen, color, position, 13)
+                pygame.draw.circle(screen, color, position, radius)
                 towardPlayer = player - position
                 if towardPlayer.length_squared() > 0:
                     forward = towardPlayer.normalize()
