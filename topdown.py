@@ -447,7 +447,10 @@ async def main():
                             enemyPos.remove(enemy)
                             if random.randint(1,4) == 1:
                                 loot.append({'position': enemy["position"].copy(), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime})
-                            score += 1
+                            if enemy["variant"] != "tank":
+                                score += 1
+                            else:
+                                score += 3
                         enemyHit = True
                         break
                 if enemyHit:
