@@ -132,6 +132,7 @@ def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
         "variant": variant,
         "health": health,
         "maxHealth": health,
+        "flashUntil": 0.0,
     }
 def font(size: int) -> pygame.font.Font:
     return pygame.font.Font("JetBrainsMono.ttf", size)
@@ -368,6 +369,7 @@ async def main():
                 if screen.get_rect().collidepoint(bullet[0])
             ]
             screen.fill((30, 30, 40))
+            # DRAW LOOT ITEMS
             pulseRadius = 10 + int(2 * math.sin(gameTime * 1.5))
             for item in loot:
                 if item['type'] == 'shield':
@@ -391,6 +393,7 @@ async def main():
                         item['position'],
                         pulseRadius,
                     )
+            # DRAW PLAYER AND BULLETS
             pygame.draw.line(screen, (100, 110, 130), player, getAutoaimTarget(player, enemyPos, autoaim), 2)
             pygame.draw.circle(screen, (90, 210, 170), player, 14)
             if shield:
@@ -398,7 +401,7 @@ async def main():
             for position, _velocity, _target in bullets:
                 pygame.draw.circle(screen, (255, 220, 100), position, 4)
 
-            
+            # DRAW ENEMIES
             for enemy in enemyPos:
                 position = enemy["position"]
                 color = (255, 0, 0)
@@ -411,6 +414,8 @@ async def main():
                     color = (130, 140, 158)
                     radius = 20
                 color = tuple(int(c * dim) for c in color)
+                if gameTime < enemy["flashUntil"]:
+                    color = (235, 245, 255)
                 pygame.draw.circle(screen, color, position, radius)
                 towardPlayer = player - position
                 if towardPlayer.length_squared() > 0:
@@ -422,20 +427,23 @@ async def main():
                     moveDir = target - position
                     if moveDir.length_squared() > 0:
                         position += moveDir.normalize() * enemy["speed"] * dt
+            # SCORING
             for enemy in enemyPos[:]:
                 enemyHit = False
                 for bullet in bullets[:]:
                     if enemy["position"].distance_to(bullet[0]) < 17:
                         bullets.remove(bullet)
                         enemy["health"] -= 1
+                        enemy["flashUntil"] = gameTime + 0.12
                         if enemy["health"] <= 0:
                             enemyPos.remove(enemy)
                             if random.randint(1,4) == 1:
                                 loot.append({'position': enemy["position"].copy(), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime})
-                            if enemy["variant"] != "tank":
-                                score += 1
-                            else:
+                            
+                            if enemy["variant"] in ("runner", "tank"):
                                 score += 3
+                            else:
+                                score += 2
                         enemyHit = True
                         break
                 if enemyHit:
