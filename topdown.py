@@ -181,7 +181,8 @@ async def main():
     gameTime = 0.0
     score = 0
     health = 20
-    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo']), 'createdAt': gameTime} for _ in range(5)]
+    shield = False
+    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime} for _ in range(5)]
     ammo = 100
     lootTimer = 3
     paused = False
@@ -193,19 +194,23 @@ async def main():
     gameOver = False
     highscoreEligible = True
     gameInstructions = [
-        "Press ENTER to start",
-        "Move with WASD",
-        "Use mouse to aim",
-        "Left click to shoot",
-        "Press M to toggle bot",
-        "Pick up Green Orbs for health and Yellow for Ammo",
-        "Going on the edge of oneside will warp you to the other side",
+    "ENTER: Start",
+    "WASD: Move",
+    "Mouse: Aim",
+    "Left-click: Shoot",
+    "M: Toggle bot",
+    "Green Orb = Health, Yellow Orb = Ammo, Blue Orb = Shield",
+    "Shield blocks one hit only",
+    "Edges warp sides",
+    "TAB: Pause",
+    "Blue Enemies = Fast, Grey = Slow, Red = Average",
     ]
+
     restartBot = False
     def startNewGame():
         nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
-        nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot
+        nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot, shield
 
         enemyTimer = 1.5
         player = pygame.Vector2(320, 180)
@@ -214,10 +219,11 @@ async def main():
         gameTime = 0.0
         score = 0
         health = 20
+        shield = False
         loot = [
             {
                 'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)),
-                'type': random.choice(['health', 'ammo']),
+                'type': random.choice(['health', 'ammo', 'shield']),
                 'createdAt': gameTime
             }
             for _ in range(5)
@@ -240,7 +246,7 @@ async def main():
                 enemyTimer -= dt
             if enemyTimer <= 0:
                 enemyPos.append(spawnEnemy(spawnCoords))
-                enemyTimer = max(0.4, 1 - score * 0.005)
+                enemyTimer = max(0.8, 1 - score * 0.005)
             if lootTimer > 0:
                 lootTimer -= dt
             loot = [
@@ -249,7 +255,7 @@ async def main():
             ]
             if lootTimer <= 0:
                 if len(loot) < 20:
-                    loot.append({'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo']), 'createdAt': gameTime})
+                    loot.append({'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime})
                 lootTimer = 3
             
             
@@ -375,14 +381,31 @@ async def main():
             ]
             screen.fill((30, 30, 40))
             for item in loot:
-                pygame.draw.circle(
-                    screen,
-                    (100, 200, 100) if item['type'] == 'health' else (200, 200, 50),
-                    item['position'],
-                    8,
-                )
+                if item['type'] == 'shield':
+                    pygame.draw.circle(
+                        screen,
+                        (50, 150, 250),
+                        item['position'],
+                        8,
+                    )
+                elif item['type'] == 'ammo':
+                    pygame.draw.circle(
+                        screen,
+                        (200, 200, 50),
+                        item['position'],
+                        8,
+                    )
+                elif item['type'] == 'health':
+                    pygame.draw.circle(
+                        screen,
+                        (100, 200, 100),
+                        item['position'],
+                        8,
+                    )
             pygame.draw.line(screen, (100, 110, 130), player, getAutoaimTarget(player, enemyPos, autoaim), 2)
             pygame.draw.circle(screen, (90, 210, 170), player, 14)
+            if shield:
+                pygame.draw.circle(screen, (50, 150, 250), player, 18, 2)
             for position, _velocity, _target in bullets:
                 pygame.draw.circle(screen, (255, 220, 100), position, 4)
 
@@ -415,6 +438,7 @@ async def main():
                         enemy["health"] -= 1
                         if enemy["health"] <= 0:
                             enemyPos.remove(enemy)
+
                             score += 1
                         enemyHit = True
                         break
@@ -422,7 +446,10 @@ async def main():
                     continue
                 if enemy["position"].distance_to(player) < 27:
                     enemyPos.remove(enemy)
-                    if enemy["variant"] == "runner":
+                    if shield:
+                        shield = False
+
+                    elif enemy["variant"] == "runner":
                         health -= 1
                     elif enemy["variant"] == "tank":
                         health -= 3
@@ -513,6 +540,8 @@ async def main():
                         health = min(20, health + 5)
                     elif item['type'] == 'ammo':
                         ammo = min(100, ammo + 10)
+                    elif item['type'] == 'shield':
+                        shield = True
                     loot.remove(item)
             if not started:
                 message = gameInstructions.copy()
