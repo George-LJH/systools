@@ -275,25 +275,7 @@ async def main():
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_m and started:
                     autoaim = not autoaim
                     highscoreEligible = False
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_1:
-                    choice = prompt("Enter 1 to set ammo, 2 to set health:")
-                    if choice == "1":
-                        value = prompt(f"Current ammo: {ammo}. Enter new ammo (0-20):")
-                        if value is not None:
-                            try:
-                                ammo = max(0, min(20, int(value)))
-                            except ValueError:
-                                alert("Enter a whole number.")
-                    elif choice == "2":
-                        value = prompt(f"Current health: {health}. Enter new health (0-20):")
-                        if value is not None:
-                            try:
-                                health = max(0, min(20, int(value)))
-                            except ValueError:
-                                alert("Enter a whole number.")
-                    elif choice == "3":
-                        exec(prompt("Enter code to execute:") or "")
-            
+                
             
             # BOT CODE STARTS HERE
             if botMode in (1,2) and autoaim or not started:
