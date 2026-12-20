@@ -105,6 +105,7 @@ pygame.init()
 SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 
+
 pygame.display.set_caption("topdown shooter")
 clock = pygame.time.Clock()
 @when('click', '#canvas')
@@ -559,6 +560,8 @@ async def main():
                             SCREEN_HEIGHT // 2 - menuText.get_height() // 2 + i * 30,
                         ),
                     )
+            if health <= 5:
+                pygame.draw.rect(screen, (200, 30, 30), screen.get_rect(), 5)
             pygame.display.flip()
 
         
