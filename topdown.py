@@ -114,9 +114,9 @@ def lock_pointer(event):
     event.target.requestPointerLock()
 
 def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
-    variants = ["regular", "runner", "tank"]
+    variants = ["regular", "runner", "tank", "sniper", ]
     variant = random.choice(variants)
-    if variant == "regular":
+    if variant in ("regular", "sniper"):
         speedRange = (60, 100)
         health = 2
     elif variant == "runner":
@@ -125,6 +125,7 @@ def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
     elif variant == "tank":
         speedRange = (30, 50)
         health = 3
+
     return {
         "position": random.choice(spawn_list).copy(),
         "speed": random.uniform(*speedRange),
@@ -134,6 +135,7 @@ def spawnEnemy(spawn_list: list[pygame.Vector2]) -> dict:
         "health": health,
         "maxHealth": health,
         "flashUntil": 0.0,
+        "shootTimer": 2.0,  
     }
 def font(size: int) -> pygame.font.Font:
     return pygame.font.Font("JetBrainsMono.ttf", size)
@@ -208,18 +210,19 @@ async def main():
     "Shield blocks one hit only",
     "Edges warp sides",
     "TAB: Pause",
-    "Blue Enemies = Fast, Grey = Slow, Red = Average",
+    "Blue Enemies = Fast, Grey = Slow, Red = Average, Magenta = Sniper",
     ]
     shotsFired = 0
     shotsHit = 0
     restartBot = False
     shotgunTimer = 0.0
     infAmmoTimer = 0.0
+    enemyBullets = []
     def startNewGame():
         nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
         nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot, shield, shotsFired, shotsHit
-        nonlocal shotgunTimer, infAmmoTimer
+        nonlocal shotgunTimer, infAmmoTimer, enemyBullets
 
         enemyTimer = 1.5
         player = pygame.Vector2(320, 180)
@@ -249,6 +252,7 @@ async def main():
         shotsHit = 0
         shotgunTimer = 0.0
         infAmmoTimer = 0.0
+        enemyBullets = []
     while running:
         
         if not paused and not gameOver:
@@ -283,14 +287,14 @@ async def main():
                     target = getAutoaimTarget(player, enemyPos, autoaim)
                     direction = target - player
                     if direction.length_squared() > 0:
-                        baseVelocity = direction.normalize() * 2000
+                        baseVelocity = direction.normalize() * 1200
                         if shotgunTimer > 0:
                             for angle in (-10, 0, 10):
                                 shotsFired += 1
                                 bullets.append([player.copy(), baseVelocity.rotate(angle), None])
                         else:
                             shotsFired += 1
-                            bullets.append([player.copy(), direction.normalize() * 2000, None])
+                            bullets.append([player.copy(), direction.normalize() * 1200, None])
                     if infAmmoTimer <= 0:
                         ammo -= 1
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
@@ -373,7 +377,7 @@ async def main():
                     if target is not None:
                         direction = target["position"] - player
                         if direction.length_squared() > 0:
-                            baseVelocity = direction.normalize() * 2000
+                            baseVelocity = direction.normalize() * 1200
                             if shotgunTimer > 0:
                                 for angle in (-10, 0, 10):
                                     shotsFired += 1
@@ -482,20 +486,45 @@ async def main():
                 elif enemy["variant"] == "tank":
                     color = (130, 140, 158)
                     radius = 20
+                elif enemy["variant"] == "sniper":
+                    color = (232, 121, 249)
+                    radius = 14
                 color = tuple(int(c * dim) for c in color)
                 if gameTime < enemy["flashUntil"]:
                     color = (235, 245, 255)
                 pygame.draw.circle(screen, color, position, radius)
                 towardPlayer = player - position
                 if towardPlayer.length_squared() > 0:
-                    forward = towardPlayer.normalize()
-                    sideways = pygame.Vector2(-forward.y, forward.x)
-                    wiggle = math.sin(gameTime * 2 + enemy["phase"]) * 15
-                    offset = enemy["lane"] + wiggle
-                    target = player + sideways * offset
-                    moveDir = target - position
-                    if moveDir.length_squared() > 0:
-                        position += moveDir.normalize() * enemy["speed"] * dt
+                    if enemy["variant"] == "sniper":
+                        if towardPlayer.length() > 450:
+                            position += towardPlayer.normalize() * enemy["speed"] * dt
+                        enemy["shootTimer"] -= dt
+                        if enemy["shootTimer"] <= 0:
+                            enemyBullets.append([position.copy(), towardPlayer.normalize() * 600])
+                            enemy["shootTimer"] = 2.0
+                    else:
+                        forward = towardPlayer.normalize()
+                        sideways = pygame.Vector2(-forward.y, forward.x)
+                        wiggle = math.sin(gameTime * 2 + enemy["phase"]) * 15
+                        offset = enemy["lane"] + wiggle
+                        target = player + sideways * offset
+                        moveDir = target - position
+                        if moveDir.length_squared() > 0:
+                            position += moveDir.normalize() * enemy["speed"] * dt
+            for bullet in enemyBullets[:]:
+                bullet[0] += bullet[1] * dt
+                pygame.draw.circle(screen, (255, 80, 120), bullet[0], 5)
+
+                if bullet[0].distance_to(player) < 19:
+                    enemyBullets.remove(bullet)
+                    if shield:
+                        shield = False
+                    else:
+                        health -= 2
+                    break
+                elif not screen.get_rect().collidepoint(bullet[0]):
+                    enemyBullets.remove(bullet)
+
             # SCORING
             for enemy in enemyPos[:]:
                 enemyHit = False
@@ -512,7 +541,7 @@ async def main():
                             if random.randint(1,4) == 1:
                                 loot.append({'position': enemy["position"].copy(), 'type': random.choice(['health', 'ammo', 'shield', 'shotgun', 'infAmmo']), 'createdAt': gameTime})
                             
-                            if enemy["variant"] in ("runner", "tank"):
+                            if enemy["variant"] in ("runner", "tank", "sniper"):
                                 score += 3
                             else:
                                 score += 2
@@ -525,34 +554,35 @@ async def main():
                     enemyPos.remove(enemy)
                     if shield:
                         shield = False
-
                     elif enemy["variant"] == "runner":
                         health -= 1
                     elif enemy["variant"] == "tank":
                         health -= 3
                     else:
                         health -= 2
-                    if health <= 0:
-                        if not started:
-                            restartBot = True
-                        gameOver = True
-                        document.exitPointerLock()
-                        if highscoreEligible and started:
-                            highScoreRecord = await getHighScore(forceRefresh=True)
-                            if highScoreRecord is None:
-                                print("High score could not be verified; skipping the save.")
-                            elif score > highScoreRecord[0]:
-                                scoreSaved = await updateVal("highscore", str(score))
-                                highScoreName = (prompt("New high score! Enter your name:") or "").strip() or "Unknown"
-                                nameSaved = await updateVal("highscoreName", highScoreName)
-                                cacheHighScore(score, highScoreName)
-                                if not scoreSaved or not nameSaved:
-                                    print("High score could not be fully saved; keeping it for this session.")
+            if health <= 0:
+                if not started:
+                    restartBot = True
+                gameOver = True
+                document.exitPointerLock()
+                if highscoreEligible and started:
+                    highScoreRecord = await getHighScore(forceRefresh=True)
+                    if highScoreRecord is None:
+                        print("High score could not be verified; skipping the save.")
+                    elif score > highScoreRecord[0]:
+                        scoreSaved = await updateVal("highscore", str(score))
+                        highScoreName = (prompt("New high score! Enter your name:") or "").strip() or "Unknown"
+                        nameSaved = await updateVal("highscoreName", highScoreName)
+                        cacheHighScore(score, highScoreName)
+                        if not scoreSaved or not nameSaved:
+                            print("High score could not be fully saved; keeping it for this session.")
+
             if restartBot:
                 startNewGame()
                 started = False
                 autoaim = True
                 restartBot = False
+
             
             if health > 12:
                 color = (29, 136, 29)
