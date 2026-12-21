@@ -186,7 +186,7 @@ async def main():
     score = 0
     health = 20
     shield = False
-    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime} for _ in range(5)]
+    loot: list[dict[str, str | Any]] = [{'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo', 'shield', 'shotgun', 'infAmmo']), 'createdAt': gameTime} for _ in range(5)]
     ammo = 100
     lootTimer = 3
     paused = False
@@ -212,10 +212,13 @@ async def main():
     shotsFired = 0
     shotsHit = 0
     restartBot = False
+    shotgunTimer = 0.0
+    infAmmoTimer = 0.0
     def startNewGame():
         nonlocal enemyTimer, player, bullets, enemyPos, gameTime, score
         nonlocal health, loot, ammo, lootTimer, paused, autoaim
         nonlocal botShootTimer, started, gameOver, highscoreEligible, restartBot, shield, shotsFired, shotsHit
+        nonlocal shotgunTimer, infAmmoTimer
 
         enemyTimer = 1.5
         player = pygame.Vector2(320, 180)
@@ -228,7 +231,7 @@ async def main():
         loot = [
             {
                 'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)),
-                'type': random.choice(['health', 'ammo', 'shield']),
+                'type': random.choice(['health', 'ammo', 'shield', 'shotgun', 'infAmmo']),
                 'createdAt': gameTime
             }
             for _ in range(5)
@@ -243,11 +246,15 @@ async def main():
         highscoreEligible = True
         shotsFired = 0
         shotsHit = 0
+        shotgunTimer = 0.0
+        infAmmoTimer = 0.0
     while running:
         
         if not paused and not gameOver:
             dt = min(clock.tick(60) / 1000, 0.05)
             botShootTimer = max(0.0, botShootTimer - dt)
+            shotgunTimer = max(0.0, shotgunTimer - dt)
+            infAmmoTimer = max(0.0, infAmmoTimer - dt)
             gameTime += dt
             if enemyTimer> 0:
                 enemyTimer -= dt
@@ -262,7 +269,7 @@ async def main():
             ]
             if lootTimer <= 0:
                 if len(loot) < 20:
-                    loot.append({'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime})
+                    loot.append({'position': pygame.Vector2(random.randint(0, SCREEN_WIDTH), random.randint(0, SCREEN_HEIGHT)), 'type': random.choice(['health', 'ammo', 'shield', 'shotgun', 'infAmmo']), 'createdAt': gameTime})
                 lootTimer = 3
             
             
@@ -271,13 +278,20 @@ async def main():
                     running = False
                 elif not started and event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
                     startNewGame()
-                elif started and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and ammo > 0:
+                elif started and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and (ammo > 0 or infAmmoTimer > 0):
                     target = getAutoaimTarget(player, enemyPos, autoaim)
                     direction = target - player
                     if direction.length_squared() > 0:
-                        shotsFired += 1
-                        bullets.append([player.copy(), direction.normalize() * 2000, None])
-                    ammo -= 1
+                        baseVelocity = direction.normalize() * 2000
+                        if shotgunTimer > 0:
+                            for angle in (-10, 0, 10):
+                                shotsFired += 1
+                                bullets.append([player.copy(), baseVelocity.rotate(angle), None])
+                        else:
+                            shotsFired += 1
+                            bullets.append([player.copy(), direction.normalize() * 2000, None])
+                    if infAmmoTimer <= 0:
+                        ammo -= 1
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
                     paused = True
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_m and started:
@@ -302,8 +316,22 @@ async def main():
                     key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
                     default=None,
                 )
+                shotgunLoot = min(
+                    (item for item in loot if item["type"] == "shotgun"),
+                    key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
+                    default=None,
+                )
+                infAmmoLoot = min(
+                    (item for item in loot if item["type"] == "infAmmo"),
+                    key=lambda item: wrappedDelta(player, item["position"]).length_squared(),
+                    default=None,
+                )
                 if ammo <= 90 and ammoLoot is not None:
                     loots = ammoLoot
+                elif infAmmoLoot is not None:
+                    loots = infAmmoLoot
+                elif shotgunLoot is not None:
+                    loots = shotgunLoot
                 elif health <= 15 and healthLoot is not None:
                     loots = healthLoot
                 elif shieldLoot is not None and not shield:
@@ -344,9 +372,16 @@ async def main():
                     if target is not None:
                         direction = target["position"] - player
                         if direction.length_squared() > 0:
-                            shotsFired += 1
-                            bullets.append([player.copy(), direction.normalize() * 2000, target])
-                            ammo -= 1
+                            baseVelocity = direction.normalize() * 2000
+                            if shotgunTimer > 0:
+                                for angle in (-10, 0, 10):
+                                    shotsFired += 1
+                                    bullets.append([player.copy(), baseVelocity.rotate(angle), target if angle == 0 else None])
+                            else:
+                                shotsFired += 1
+                                bullets.append([player.copy(), baseVelocity, target])
+                            if infAmmoTimer <= 0:
+                                ammo -= 1
                             botShootTimer = botShootInterval
 
 
@@ -377,6 +412,11 @@ async def main():
                 if screen.get_rect().collidepoint(bullet[0])
             ]
             screen.fill((30, 30, 40))
+            for x in range(0, SCREEN_WIDTH, 80):
+                pygame.draw.line(screen, (38, 38, 50), (x, 0), (x, SCREEN_HEIGHT))
+            for y in range(0, SCREEN_HEIGHT, 80):
+                pygame.draw.line(screen, (38, 38, 50), (0, y), (SCREEN_WIDTH, y))
+
             # DRAW LOOT ITEMS
             pulseRadius = 10 + int(2 * math.sin(gameTime * 1.5))
             for item in loot:
@@ -401,13 +441,33 @@ async def main():
                         item['position'],
                         pulseRadius,
                     )
+                elif item['type'] == 'shotgun':
+                    pygame.draw.circle(
+                        screen,
+                        (180, 20, 255),
+                        item['position'],
+                        pulseRadius,
+                    )
+                elif item['type'] == 'infAmmo':
+                    pygame.draw.circle(
+                        screen,
+                        (255, 140, 0),
+                        item['position'],
+                        pulseRadius,
+                    )
             # DRAW PLAYER AND BULLETS
             pygame.draw.line(screen, (100, 110, 130), player, getAutoaimTarget(player, enemyPos, autoaim), 2)
             pygame.draw.circle(screen, (90, 210, 170), player, 14)
             if shield:
                 pygame.draw.circle(screen, (50, 150, 250), player, 18, 2)
+            if shotgunTimer > 0:
+                pygame.draw.circle(screen, (180, 20, 255), player, 21, 2)
+            if infAmmoTimer > 0:
+                pygame.draw.circle(screen, (255, 140, 0), player, 24, 2)
+
             for position, _velocity, _target in bullets:
-                pygame.draw.circle(screen, (255, 220, 100), position, 4)
+                pygame.draw.line(screen, (255, 220, 100), position, position - _velocity * 0.015, 4)
+
 
             # DRAW ENEMIES
             for enemy in enemyPos:
@@ -444,10 +504,12 @@ async def main():
                         shotsHit += 1
                         enemy["health"] -= 1
                         enemy["flashUntil"] = gameTime + 0.12
+                        knockback = 12 if enemy["variant"] == "tank" else 35
+                        enemy["position"] += bullet[1].normalize() * knockback
                         if enemy["health"] <= 0:
                             enemyPos.remove(enemy)
                             if random.randint(1,4) == 1:
-                                loot.append({'position': enemy["position"].copy(), 'type': random.choice(['health', 'ammo', 'shield']), 'createdAt': gameTime})
+                                loot.append({'position': enemy["position"].copy(), 'type': random.choice(['health', 'ammo', 'shield', 'shotgun', 'infAmmo']), 'createdAt': gameTime})
                             
                             if enemy["variant"] in ("runner", "tank"):
                                 score += 3
@@ -504,13 +566,17 @@ async def main():
             healthText = healthFont.render(f"{"█" * health}", True, color)
             accuracy = (shotsHit / shotsFired * 100) if shotsFired > 0 else 0
             accuracyText = scoreFont.render(f"Accuracy: {accuracy:.1f}%", True, (255, 255, 255))
-            ammoText = ammoFont.render(f"Ammo: {ammo}/100", True, (255, 255, 255) if ammo > 0 else (200, 30, 30))
-
+            if infAmmoTimer > 0:
+                ammoText = ammoFont.render(f"Ammo: INF ({infAmmoTimer:.1f}s)", True, (255, 140, 0))
+            else:
+                ammoText = ammoFont.render(f"Ammo: {ammo}/100", True, (255, 255, 255) if ammo > 0 else (200, 30, 30))
+            shotgunText = ammoFont.render(f"{f'Shotgun: ({shotgunTimer:.1f}s)' if shotgunTimer > 0 else ''}", True, (180, 20, 255) if shotgunTimer > 0 else (255, 255, 255))
             scoreText = scoreFont.render(f"Score: {score}", True, (255, 255, 255))
             screen.blit(scoreText, (10, 10))
             enemyTimerText = scoreFont.render(f"Enemy spawn timer: {max(0.8, 1 - score * 0.005):.2f}s", True, (255, 255, 255))
             screen.blit(enemyTimerText, (10, 50))
             screen.blit(accuracyText, (10, 130))
+            
             highScoreRecord = await getHighScore()
             if highScoreRecord is None or not started or not highscoreEligible:
                 highscoreLabel = "High Score: unavailable"
@@ -547,9 +613,23 @@ async def main():
                 ammoY = int(player.y + 14 + 16)
 
             ammoX = max(0, min(SCREEN_WIDTH - ammoWidth, ammoX))
+
+            shotgunWidth = shotgunText.get_width()
+            shotgunHeight = shotgunText.get_height()
+
+            shotgunX = int(player.x - shotgunWidth / 2)
+            shotgunY = int(player.y - 14 - shotgunHeight - 16 - ammoHeight - 4)
+
+            if shotgunY < 0:
+                shotgunY = int(player.y + 14 + 16)
+
+            shotgunX = max(0, min(SCREEN_WIDTH - shotgunWidth, shotgunX))
+
+
             screen.blit(healthBackdrop, (barX, barY))
             screen.blit(healthText, (barX, barY))
             screen.blit(ammoText, (ammoX, ammoY))
+            screen.blit(shotgunText, (shotgunX, shotgunY))
 
             for item in loot:
                 if player.distance_to(item['position']) < 22:
@@ -559,6 +639,10 @@ async def main():
                         ammo = min(100, ammo + 10)
                     elif item['type'] == 'shield':
                         shield = True
+                    elif item['type'] == 'shotgun':
+                        shotgunTimer += 10.0
+                    elif item['type'] == 'infAmmo':
+                        infAmmoTimer += 10.0
                     loot.remove(item)
             if not started:
                 message = gameInstructions.copy()
@@ -593,6 +677,11 @@ async def main():
                         paused = False
 
             screen.fill((30, 30, 40))
+            for x in range(0, SCREEN_WIDTH, 80):
+                pygame.draw.line(screen, (38, 38, 50), (x, 0), (x, SCREEN_HEIGHT))
+            for y in range(0, SCREEN_HEIGHT, 80):
+                pygame.draw.line(screen, (38, 38, 50), (0, y), (SCREEN_WIDTH, y))
+
             if gameOver:
                 message = [f"Game over! Score: {score}. Press Q to quit, or ENTER to restart.", f"Accuracy: {(shotsHit / shotsFired * 100) if shotsFired > 0 else 0:.1f}%"]
             elif not started:
