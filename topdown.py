@@ -622,7 +622,7 @@ async def main():
             shotgunY = int(player.y - 14 - shotgunHeight - 16 - ammoHeight - 4)
 
             if shotgunY < 0:
-                shotgunY = int(player.y + 14 + 16)
+                shotgunY = int(player.y + 14 + 16 + ammoHeight + 4)
 
             shotgunX = max(0, min(SCREEN_WIDTH - shotgunWidth, shotgunX))
 
