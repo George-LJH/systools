@@ -48,8 +48,8 @@
 | M | Enable bot |
 | Q | Quits after game over |
 #### Instructions
-<p>Press ENTER to start the game. You are the <strong>BLUE</strong> circle. Avoid or shoot the <strong>RED</strong> circles.</p>
-<p>Pick up health packs(<strong>GREEN</strong> circles) when your hp bar (the bar above you) is low, and pick up ammo(<strong>YELLOW</strong> circles) when your ammo is low.</p>
+<p>Press ENTER to start the game. You are the <strong>BLUE</strong> circle. Avoid or shoot the <strong>RED, BLUE, GREY, or MAGNETA</strong> circles. The MAGNETA is the only enemy capable of shooting at you.</p>
+<p>Pick up health packs(<strong>GREEN</strong> circles) when your hp bar (the bar above you) is low, and pick up ammo(<strong>YELLOW</strong> circles) when your ammo is low. The PURPLE orbs give me 10 seconds of shotgun and the ORANGE orb gives 10 seconds of infinite ammo.</p>
 <p>You can have a maximum of 100 bullets and 20 hp at once, and picking up more will waste them. Each hit from the enemy takes 1 hp, and each bullet takes 1 hp from the enemy.</p>
 <p>Each health pack gives you 5 more hp, and each ammo gives you 10 bullets. Loots that have not been claimed after 10 seconds will expires and disappear</p>
 <p>The enemies spawn from the edge of thes creen and increase in frequency. You can see the frequency of enemy spawning in your HUD on the topleft of your screen. The minimum is 0.4 seconds.</p>
