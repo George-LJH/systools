@@ -204,6 +204,7 @@ async def main():
     "Left-click: Shoot",
     "M: Toggle bot",
     "Green Orb = Health, Yellow Orb = Ammo, Blue Orb = Shield",
+    "Purple Orb = Shotgun(10 seconds), Orange Orb = Infinite Ammo(10 seconds)",
     "Shield blocks one hit only",
     "Edges warp sides",
     "TAB: Pause",
@@ -359,7 +360,7 @@ async def main():
                 if moveDir.length_squared() > 0:
                     player += moveDir.normalize() * playerSpeed * dt
             if botMode == 2 and autoaim or not started:
-                if botShootTimer <= 0 and ammo > 0:
+                if botShootTimer <= 0 and (ammo > 0 or infAmmoTimer > 0):
                     target = min(
                         (
                             enemy for enemy in enemyPos
