@@ -1,3 +1,4 @@
 *.sh
 *.js
 /n*
+__pycache__/
