@@ -36,7 +36,7 @@
 <p>This is a simple topdown shooter made with Pygame and Pyscript</p>
 <p>It includes a builtin bot and global highscore</p>
 <em><strong>Notes:</strong> The global highscore tends to glitch out and it is simply using a global key value storage, therefore it is not secure</em>
-
+<p>You can play it here:<a href="https://s125371.xyz.ci/games/topdown"</a></p>
 #### Controls
 | Keys | Action |
 | :--- | :--- |
